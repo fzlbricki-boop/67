@@ -1,0 +1,76 @@
+-- LocalScript: FairAimAssist
+-- Place in StarterPlayerScripts. Designed to be opt-in or controlled by server BoolValue.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+-- Config (tweak)
+local enabled = true           -- set false to quickly disable
+local assistRadius = 4         -- how many studs from head center counts as "near crosshair"
+local assistStrength = 0.12    -- how strong the nudge is (0 - 1). Keep small
+local assistRange = 200        -- max distance to consider targets
+local smoothing = 12          -- smoothing factor for camera delta
+
+-- Helper: ray from camera through screen center
+local function rayFromCenter()
+    local screenCenter = Vector2.new(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
+    return camera:ScreenPointToRay(screenCenter.X, screenCenter.Y)
+end
+
+local function getBestTarget()
+    local ray = rayFromCenter()
+    local rayOrigin = ray.Origin
+    local rayDir = ray.Direction * assistRange
+
+    local bestChar, bestDistance, bestPoint
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= player and plr.Character and plr.Character:FindFirstChild("Head") then
+            local head = plr.Character.Head
+            local toHead = head.Position - rayOrigin
+            local proj = toHead:Dot(ray.Direction) -- projection along ray
+            if proj > 0 and proj <= assistRange then
+                local closestPoint = rayOrigin + ray.Direction * proj
+                local distToCross = (head.Position - closestPoint).Magnitude
+                if distToCross <= assistRadius then
+                    if not bestDistance or distToCross < bestDistance then
+                        bestDistance = distToCross
+                        bestChar = plr.Character
+                        bestPoint = head.Position
+                    end
+                end
+            end
+        end
+    end
+    return bestChar, bestPoint, bestDistance
+end
+
+-- Apply camera nudge (non-invasive): adjust Camera CFrame slightly toward target
+local currentVelocity = Vector3.new()
+RunService.RenderStepped:Connect(function(dt)
+    if not enabled then return end
+    if not camera or not player.Character then return end
+
+    local targetChar, targetPoint = getBestTarget()
+    if targetChar and targetPoint then
+        -- compute desired camera look vector toward targetPoint
+        local desiredCFrame = CFrame.new(camera.CFrame.Position, targetPoint)
+        -- Compute small rotation toward desired look
+        local newCFrame = camera.CFrame:Lerp(desiredCFrame, assistStrength * math.clamp(dt * smoothing, 0, 1))
+        camera.CFrame = newCFrame
+    end
+end)
+
+-- Optional: allow player toggle with a key (e.g., T)
+UserInputService.InputBegan:Connect(function(inp, gameProcessed)
+    if gameProcessed then return end
+    if inp.KeyCode == Enum.KeyCode.T then
+        enabled = not enabled
+        -- Optionally show UI or print
+        print("Aim assist:", enabled and "ON" or "OFF")
+    end
+end)

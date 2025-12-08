@@ -1,0 +1,2 @@
+loadstring(game:HttpGet("https://soluna-script.vercel.app/skin-changer.lua", true))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/endoverdosing/Soluna-API/refs/heads/main/universal.lua",true))()
